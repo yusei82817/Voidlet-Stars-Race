@@ -15,8 +15,8 @@ func _on_body_entered(body: Node3D) -> void:
 	if progress == null:
 		push_warning("RaceCheckpoint: KartController has no RaceProgress child.")
 		return
-	progress.pass_checkpoint(checkpoint_index)
-	racer_passed.emit(body, checkpoint_index)
+	if progress.pass_checkpoint(checkpoint_index):
+		racer_passed.emit(body, checkpoint_index)
 
 func _find_race_progress(racer: Node) -> RaceProgress:
 	for child in racer.get_children():
