@@ -1,0 +1,15 @@
+; Engine configuration file.
+; Voidlet Stars Race - Godot 4 project
+config_version=5
+
+[application]
+
+config/name="Voidlet Stars Race"
+config/description="Arcade kart racing game project"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
