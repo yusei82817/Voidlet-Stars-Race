@@ -15,6 +15,7 @@ var elapsed_time: float = 0.0
 var racers: Array[Node] = []
 var _finish_order: Array[Node] = []
 var _completion_callbacks: Dictionary = {}
+var _progress_nodes: Dictionary = {}
 var _countdown_remaining: int = 0
 var _countdown_timer: Timer
 
@@ -28,22 +29,26 @@ func _ready() -> void:
 func register_racer(racer: Node) -> bool:
 	if racer == null or racers.has(racer) or state != State.READY:
 		return false
-	if not racer.has_signal("racer_completed"):
-		push_warning("RaceManager: registered racer must expose racer_completed.")
+	var progress := _find_race_progress(racer)
+	if progress == null:
+		push_warning("RaceManager: racer must contain a RaceProgress node.")
 		return false
-	racers.append(racer)
+	tracers.append(racer)
+	_progress_nodes[racer] = progress
 	var callback := _on_racer_completed.bind(racer)
 	_completion_callbacks[racer] = callback
-	racer.connect("racer_completed", callback)
+	progress.connect("racer_completed", callback)
 	return true
 
 func unregister_racer(racer: Node) -> void:
 	if racers.has(racer):
 		if _completion_callbacks.has(racer):
 			var callback: Callable = _completion_callbacks[racer]
-			if racer.is_connected("racer_completed", callback):
-				racer.disconnect("racer_completed", callback)
+			var progress: Node = _progress_nodes.get(racer)
+			if progress != null and is_instance_valid(progress) and progress.is_connected("racer_completed", callback):
+				progress.disconnect("racer_completed", callback)
 			_completion_callbacks.erase(racer)
+			_progress_nodes.erase(racer)
 		racers.erase(racer)
 		_finish_order.erase(racer)
 
@@ -104,9 +109,18 @@ func get_ranked_results() -> Array:
 	return results
 
 func _progress_score(racer: Node) -> float:
-	if racer.has_method("get_progress_score"):
-		return float(racer.get_progress_score())
+	var progress: Node = _progress_nodes.get(racer)
+	if progress != null and is_instance_valid(progress) and progress.has_method("get_progress_score"):
+		return float(progress.get_progress_score())
 	return 0.0
+
+func _find_race_progress(racer: Node) -> RaceProgress:
+	if racer is RaceProgress:
+		return racer
+	for child in racer.get_children():
+		if child is RaceProgress:
+			return child
+	return null
 
 func _process(delta: float) -> void:
 	if state == State.RACING:
