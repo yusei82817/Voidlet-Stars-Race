@@ -33,7 +33,7 @@ func register_racer(racer: Node) -> bool:
 	if progress == null:
 		push_warning("RaceManager: racer must contain a RaceProgress node.")
 		return false
-	tracers.append(racer)
+	racers.append(racer)
 	_progress_nodes[racer] = progress
 	var callback := _on_racer_completed.bind(racer)
 	_completion_callbacks[racer] = callback
