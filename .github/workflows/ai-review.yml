@@ -1,11 +1,11 @@
-name: AI Code Review on Commit
+name: AI Code Review for ChatGPT Commits
 
 on:
   push:
     branches:
       - main # 対象ブランチ名に合わせて変更
     paths-ignore:
-      - 'reviews/**' # レビュー結果フォルダの変更では再起動しない（無限ループ防止）
+      - 'reviews/**' # レビュー結果のコミットでは再実行しない
 
 permissions:
   contents: write
@@ -13,13 +13,15 @@ permissions:
 jobs:
   review:
     runs-on: ubuntu-latest
-    # ワークフロー自身（github-actions[bot]）のコミットは無視する
-    if: github.actor != 'github-actions[bot]'
+    # ワークフロー自身（bot）のコミット除外 ＆ [ChatGPT] を含むコミットがある場合のみ実行
+    if: |
+      github.actor != 'github-actions[bot]' &&
+      contains(github.event.head_commit.message, '[ChatGPT]')
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2 # 直前のコミットとの差分を取るため
+          fetch-depth: 2 # 直前コミットとの差分取得用
 
       - name: Set up Python
         uses: actions/setup-python@v5
