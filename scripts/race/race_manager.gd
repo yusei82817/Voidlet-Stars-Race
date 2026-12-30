@@ -14,6 +14,7 @@ var state: State = State.READY
 var elapsed_time: float = 0.0
 var racers: Array[Node] = []
 var _finish_order: Array[Node] = []
+var _completion_callbacks: Dictionary = {}
 var _countdown_remaining: int = 0
 var _countdown_timer: Timer
 
@@ -31,13 +32,18 @@ func register_racer(racer: Node) -> bool:
 		push_warning("RaceManager: registered racer must expose racer_completed.")
 		return false
 	racers.append(racer)
-	racer.racer_completed.connect(_on_racer_completed.bind(racer))
+	var callback := _on_racer_completed.bind(racer)
+	_completion_callbacks[racer] = callback
+	racer.connect("racer_completed", callback)
 	return true
 
 func unregister_racer(racer: Node) -> void:
 	if racers.has(racer):
-		if racer.racer_completed.is_connected(_on_racer_completed.bind(racer)):
-			racer.racer_completed.disconnect(_on_racer_completed.bind(racer))
+		if _completion_callbacks.has(racer):
+			var callback: Callable = _completion_callbacks[racer]
+			if racer.is_connected("racer_completed", callback):
+				racer.disconnect("racer_completed", callback)
+			_completion_callbacks.erase(racer)
 		racers.erase(racer)
 		_finish_order.erase(racer)
 
