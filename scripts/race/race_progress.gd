@@ -10,29 +10,30 @@ var current_lap: int = 1
 var next_checkpoint: int = 0
 var completed: bool = false
 
-func pass_checkpoint(checkpoint_index: int) -> void:
+func pass_checkpoint(checkpoint_index: int) -> bool:
 	if completed:
-		return
+		return false
 	if checkpoint_count < RaceRules.MIN_CHECKPOINT_COUNT:
 		push_warning("RaceProgress: checkpoint_count must be at least 1.")
-		return
+		return false
 	if checkpoint_index < 0 or checkpoint_index >= checkpoint_count:
-		return
+		return false
 	if checkpoint_index != next_checkpoint:
-		return
+		return false
 
 	next_checkpoint += 1
 	if next_checkpoint < checkpoint_count:
-		return
+		return true
 
 	next_checkpoint = 0
 	if current_lap >= RaceRules.TOTAL_LAPS:
 		completed = true
 		racer_completed.emit()
-		return
+		return true
 
 	current_lap += 1
 	lap_changed.emit(current_lap, RaceRules.TOTAL_LAPS)
+	return true
 
 func get_progress_score() -> float:
 	if completed:
