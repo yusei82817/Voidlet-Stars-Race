@@ -8,55 +8,91 @@ signal countdown_changed(seconds_left: int)
 
 enum State { READY, COUNTDOWN, RACING, FINISHED }
 
-@export_range(1, 20, 1) var total_laps: int = 3
 @export_range(1, 10, 1) var countdown_seconds: int = 3
 
 var state: State = State.READY
 var elapsed_time: float = 0.0
 var racers: Array[Node] = []
+var _finish_order: Array[Node] = []
+var _countdown_remaining: int = 0
 var _countdown_timer: Timer
 
 func _ready() -> void:
 	_countdown_timer = Timer.new()
 	_countdown_timer.one_shot = true
+	_countdown_timer.wait_time = 1.0
 	_countdown_timer.timeout.connect(_on_countdown_timeout)
 	add_child(_countdown_timer)
 
-func register_racer(racer: Node) -> void:
-	if racer != null and not racers.has(racer):
-		racers.append(racer)
+func register_racer(racer: Node) -> bool:
+	if racer == null or racers.has(racer) or state != State.READY:
+		return false
+	if not racer.has_signal("racer_completed"):
+		push_warning("RaceManager: registered racer must expose racer_completed.")
+		return false
+	racers.append(racer)
+	racer.racer_completed.connect(_on_racer_completed.bind(racer))
+	return true
 
 func unregister_racer(racer: Node) -> void:
-	racers.erase(racer)
+	if racers.has(racer):
+		if racer.racer_completed.is_connected(_on_racer_completed.bind(racer)):
+			racer.racer_completed.disconnect(_on_racer_completed.bind(racer))
+		racers.erase(racer)
+		_finish_order.erase(racer)
 
 func start_race() -> void:
-	if state != State.READY:
+	if state != State.READY or racers.is_empty():
 		return
 	_set_state(State.COUNTDOWN)
-	_run_countdown(countdown_seconds)
-
-func _run_countdown(seconds_left: int) -> void:
-	countdown_changed.emit(seconds_left)
-	if seconds_left <= 0:
-		_set_state(State.RACING)
-		race_started.emit()
-		return
-	_countdown_timer.start(1.0)
-	_countdown_timer.timeout.disconnect(_on_countdown_timeout)
-	_countdown_timer.timeout.connect(func() -> void: _run_countdown(seconds_left - 1), CONNECT_ONE_SHOT)
+	_countdown_remaining = maxi(countdown_seconds, 0)
+	countdown_changed.emit(_countdown_remaining)
+	if _countdown_remaining == 0:
+		_begin_racing()
+	else:
+		_countdown_timer.start()
 
 func _on_countdown_timeout() -> void:
-	_run_countdown(0)
+	if state != State.COUNTDOWN:
+		return
+	_countdown_remaining -= 1
+	countdown_changed.emit(_countdown_remaining)
+	if _countdown_remaining <= 0:
+		_begin_racing()
+	else:
+		_countdown_timer.start()
+
+func _begin_racing() -> void:
+	if state != State.COUNTDOWN:
+		return
+	_set_state(State.RACING)
+	race_started.emit()
+
+func _on_racer_completed(racer: Node) -> void:
+	if state != State.RACING or _finish_order.has(racer):
+		return
+	_finish_order.append(racer)
+	if _finish_order.size() >= racers.size():
+		finish_race()
 
 func finish_race() -> void:
 	if state != State.RACING:
 		return
+	_countdown_timer.stop()
 	_set_state(State.FINISHED)
 	race_finished.emit(get_ranked_results())
 
 func get_ranked_results() -> Array:
 	var results: Array = racers.duplicate()
 	results.sort_custom(func(a: Node, b: Node) -> bool:
+		var a_finished := _finish_order.find(a)
+		var b_finished := _finish_order.find(b)
+		if a_finished >= 0 or b_finished >= 0:
+			if a_finished < 0:
+				return false
+			if b_finished < 0:
+				return true
+			return a_finished < b_finished
 		return _progress_score(a) > _progress_score(b)
 	)
 	return results
@@ -71,5 +107,7 @@ func _process(delta: float) -> void:
 		elapsed_time += delta
 
 func _set_state(next_state: State) -> void:
+	if state == next_state:
+		return
 	state = next_state
 	race_state_changed.emit(state)
