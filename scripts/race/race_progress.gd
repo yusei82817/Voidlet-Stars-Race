@@ -9,7 +9,6 @@ signal racer_completed
 var current_lap: int = 1
 var next_checkpoint: int = 0
 var completed: bool = false
-var _finish_order: int = -1
 
 func pass_checkpoint(checkpoint_index: int) -> void:
 	if completed:
