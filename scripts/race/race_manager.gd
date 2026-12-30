@@ -27,30 +27,40 @@ func _ready() -> void:
 	add_child(_countdown_timer)
 
 func register_racer(racer: Node) -> bool:
-	if racer == null or racers.has(racer) or state != State.READY:
+	if racer == null or not is_instance_valid(racer):
+		return false
+	if racers.has(racer) or state != State.READY:
 		return false
 	var progress := _find_race_progress(racer)
 	if progress == null:
 		push_warning("RaceManager: racer must contain a RaceProgress node.")
 		return false
+	if progress.is_completed():
+		push_warning("RaceManager: cannot register a racer whose race progress is already completed.")
+		return false
+
 	racers.append(racer)
 	_progress_nodes[racer] = progress
 	var callback := _on_racer_completed.bind(racer)
 	_completion_callbacks[racer] = callback
-	progress.connect("racer_completed", callback)
+	progress.racer_completed.connect(callback)
 	return true
 
 func unregister_racer(racer: Node) -> void:
-	if racers.has(racer):
-		if _completion_callbacks.has(racer):
-			var callback: Callable = _completion_callbacks[racer]
-			var progress: Node = _progress_nodes.get(racer)
-			if progress != null and is_instance_valid(progress) and progress.is_connected("racer_completed", callback):
-				progress.disconnect("racer_completed", callback)
-			_completion_callbacks.erase(racer)
-			_progress_nodes.erase(racer)
-		racers.erase(racer)
-		_finish_order.erase(racer)
+	if not racers.has(racer):
+		return
+
+	var progress: RaceProgress = _progress_nodes.get(racer)
+	var callback: Callable = _completion_callbacks.get(racer, Callable())
+	if progress != null and is_instance_valid(progress) and callback.is_valid():
+		if progress.racer_completed.is_connected(callback):
+			progress.racer_completed.disconnect(callback)
+
+	_completion_callbacks.erase(racer)
+	_progress_nodes.erase(racer)
+	racers.erase(racer)
+	_finish_order.erase(racer)
+	_try_finish_race()
 
 func start_race() -> void:
 	if state != State.READY or racers.is_empty():
@@ -80,10 +90,13 @@ func _begin_racing() -> void:
 	race_started.emit()
 
 func _on_racer_completed(racer: Node) -> void:
-	if state != State.RACING or _finish_order.has(racer):
+	if state != State.RACING or not racers.has(racer) or _finish_order.has(racer):
 		return
 	_finish_order.append(racer)
-	if _finish_order.size() >= racers.size():
+	_try_finish_race()
+
+func _try_finish_race() -> void:
+	if state == State.RACING and not racers.is_empty() and _finish_order.size() >= racers.size():
 		finish_race()
 
 func finish_race() -> void:
@@ -109,9 +122,9 @@ func get_ranked_results() -> Array:
 	return results
 
 func _progress_score(racer: Node) -> float:
-	var progress: Node = _progress_nodes.get(racer)
-	if progress != null and is_instance_valid(progress) and progress.has_method("get_progress_score"):
-		return float(progress.get_progress_score())
+	var progress: RaceProgress = _progress_nodes.get(racer)
+	if progress != null and is_instance_valid(progress):
+		return progress.get_progress_score()
 	return 0.0
 
 func _find_race_progress(racer: Node) -> RaceProgress:
